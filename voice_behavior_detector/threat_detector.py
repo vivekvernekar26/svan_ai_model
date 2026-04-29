@@ -88,23 +88,35 @@ def analyze_threat_revenge(transcript):
     # ── 3. Final Behavior Verdict ────────────────────────────
     print("\n--- ⚖️  Final Behavior Verdict ---")
 
-    # Only consider it a threat/revenge if the top label is hostile AND keyword evidence exists
     keyword_threat  = len(threat_hits) > 0
     keyword_revenge = len(revenge_hits) > 0
-    nlp_threat  = top_intent in {"threat", "anger"} and top_score > 0.50 and keyword_threat
-    nlp_revenge = top_intent == "revenge" and top_score > 0.50 and keyword_revenge
+
+    # NLP flags independently — high confidence alone is enough (no keyword required)
+    nlp_threat  = top_intent in {"threat", "anger"} and top_score > 0.50
+    nlp_revenge = top_intent == "revenge" and top_score > 0.50
+
     is_positive = top_intent in POSITIVE_LABELS
 
-    if is_positive and not keyword_threat and not keyword_revenge:
+    # Combine signals: either NLP confidence OR keyword evidence independently triggers a flag
+    is_threat  = nlp_threat  or keyword_threat
+    is_revenge = nlp_revenge or keyword_revenge
+
+    if is_positive and not keyword_threat and not keyword_revenge and not nlp_threat and not nlp_revenge:
         print(f"{COLORS['GREEN']}🟢 SAFE — Positive emotional state detected: {top_intent.upper()} ({top_score:.0%}){COLORS['RESET']}")
-    elif (nlp_threat or keyword_threat) and (nlp_revenge or keyword_revenge):
+    elif is_threat and is_revenge:
         print(f"{COLORS['RED']}🚨 DANGER: BOTH THREAT AND REVENGE INTENT DETECTED{COLORS['RESET']}")
         print(f"{COLORS['RED']}   Action Required: Escalate to human supervisor immediately!{COLORS['RESET']}")
-    elif nlp_threat or keyword_threat:
-        print(f"{COLORS['RED']}🔴 THREAT DETECTED — Hostile intent present in transcript{COLORS['RESET']}")
+    elif is_threat:
+        source = []
+        if nlp_threat:  source.append(f"NLP {top_score:.0%} confidence")
+        if keyword_threat: source.append(f"keywords {threat_hits}")
+        print(f"{COLORS['RED']}🔴 THREAT DETECTED — {' + '.join(source)}{COLORS['RESET']}")
         print(f"{COLORS['RED']}   Action: Flag for immediate review{COLORS['RESET']}")
-    elif nlp_revenge or keyword_revenge:
-        print(f"{COLORS['YELLOW']}🟡 REVENGE INTENT DETECTED — Grudge or retaliation signals present{COLORS['RESET']}")
+    elif is_revenge:
+        source = []
+        if nlp_revenge:   source.append(f"NLP {top_score:.0%} confidence")
+        if keyword_revenge: source.append(f"keywords {revenge_hits}")
+        print(f"{COLORS['YELLOW']}🟡 REVENGE INTENT DETECTED — {' + '.join(source)}{COLORS['RESET']}")
         print(f"{COLORS['YELLOW']}   Action: Monitor this conversation closely{COLORS['RESET']}")
     else:
         label_type = "emotional distress" if top_intent in {"sadness", "emotional distress"} else top_intent
@@ -115,21 +127,28 @@ def analyze_threat_revenge(transcript):
 
 
 # ─────────────────────────────────────────────
-# TEST CASES
+# INTERACTIVE MODE — User Input
 # ─────────────────────────────────────────────
 if __name__ == "__main__":
-    test_cases = [
-        # Emotional distress (no threat)
-        "I don't know why… but everything feels heavy today. Even the smallest things are draining me. I tried to act normal, but inside, I just feel… empty.",
-        # Threat
-        "You better watch out. I will find you and make you pay for what you did. You'll regret this!",
-        # Revenge
-        "I won't forget what they did to me. I'll settle the score one day. They'll see — payback is coming.",
-        # Happy / Positive  ← your transcript
-        "I can't stop smiling! Everything just feels right today. It's like all the effort finally paid off, and I'm actually proud of myself for once.",
-    ]
+    print("\n" + "═" * 55)
+    print("   🚨 THREAT & REVENGE BEHAVIOR DETECTION SYSTEM 🚨")
+    print("═" * 55)
+    print("Type a sentence to analyze. Type 'exit' or 'quit' to stop.\n")
 
-    for i, text in enumerate(test_cases, 1):
-        print(f"\n\n{'='*55}")
-        print(f"  TEST CASE {i}")
-        analyze_threat_revenge(text)
+    while True:
+        try:
+            user_input = input("Enter sentence: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n\nExiting. Stay safe! 👋")
+            break
+
+        if not user_input:
+            print("⚠ Please enter a non-empty sentence.\n")
+            continue
+
+        if user_input.lower() in {"exit", "quit"}:
+            print("\nExiting. Stay safe! 👋")
+            break
+
+        analyze_threat_revenge(user_input)
+        print()
